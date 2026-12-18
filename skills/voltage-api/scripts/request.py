@@ -68,6 +68,13 @@ def pairs(items, unique=False):
 
 
 def check_hold(operation, body):
+    if operation == 'update_wallet_policies':
+        limit = body.get('max_active_hold_invoices')
+        if limit is not None and (type(limit) is not int or not 1 <= limit <= 100):
+            raise ValueError('max_active_hold_invoices must be an integer from 1 to 100 or null')
+    if operation == 'set_hold_invoice_preference':
+        if set(body) != {'enabled'} or type(body['enabled']) is not bool:
+            raise ValueError('Provide only a boolean enabled preference')
     if operation in ('settle_payment', 'cancel_payment'):
         try:
             identifier = UUID(str(body.get('operation_id')))
@@ -89,6 +96,9 @@ def check_hold(operation, body):
             raise ValueError('Use the hash-only create_payment shape for holds')
         if not isinstance(body.get('payment_hash'), str) or not re.fullmatch(r'[0-9a-fA-F]{64}', body['payment_hash']):
             raise ValueError('Supply a 64-hex payment_hash')
+        expiration = body.get('expiration')
+        if expiration is not None and (type(expiration) is not int or not 1 <= expiration <= 7200):
+            raise ValueError('Hold expiration must be 1 to 7200 whole seconds')
         amount = body.get('amount')
         if (not isinstance(amount, dict) or set(amount) - {'currency', 'amount', 'unit'}
                 or amount.get('currency') not in ('btc', 'usd')
@@ -115,7 +125,11 @@ def prepare(spec, operation_id, config, params=(), query=(), body=None):
         value = supplied.get(name, config.get('VOLTAGE_' + name.upper()))
         if not value:
             raise ValueError('Missing path parameter: ' + name)
-        # Every path parameter in the current contract is a UUID. Fail closed on change.
+        if name == 'scope' and parameter.get('schema', {}).get('$ref') == '#/components/schemas/HoldInvoiceScope':
+            if value not in ('wallet', 'line_of_credit'):
+                raise ValueError('Use wallet or line_of_credit for the hold scope')
+            path = path.replace('{scope}', value)
+            continue
         if parameter.get('schema', {}).get('format') != 'uuid':
             raise ValueError('Unsupported path parameter format; inspect the updated contract')
         try:
