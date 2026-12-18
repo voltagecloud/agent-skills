@@ -78,6 +78,30 @@ class RequestTests(unittest.TestCase):
                 with self.assertRaises(ValueError): request.prepare(request.load(), op, config, params, query)
         with self.assertRaises(ValueError): request.prepare(request.load(), 'create_payment', CONFIG)
 
+    def test_hold_actions_are_scoped_and_reject_plaintext(self):
+        pay = [('payment_id', WALLET)]
+        for action, extra in [('settle', {'payload': 'aA.Yg.Yw.ZA.ZQ'}), ('cancel', {})]:
+            op = action + '_payment'
+            body = {'operation_id': ORG, **extra}
+            method, url, _ = request.prepare(request.load(), op, CONFIG, pay, body=body)
+            self.assertEqual(method, 'POST')
+            self.assertTrue(url.endswith(f'/payments/{WALLET}/{action}'))
+            for patch in [{'operation_id': 'bad'}, {'operation_id': '0' * 32},
+                          {'payload': 'ab' * 32}, {'preimage': 'private'}]:
+                with self.assertRaises(ValueError):
+                    request.prepare(request.load(), op, CONFIG, pay, body={**body, **patch})
+        self.assertEqual(request.redact({'payload': 'secret'}, KEY), {'payload': '[REDACTED]'})
+
+    def test_hold_creation_requires_hash_and_fixed_amount(self):
+        body = {'id': ENV, 'wallet_id': WALLET, 'payment_kind': 'bolt11hold',
+                'payment_hash': 'ab' * 32, 'amount': {'currency': 'btc', 'amount': 1000}}
+        request.prepare(request.load(), 'create_payment', CONFIG, body=body)
+        for patch in [{'preimage': 'private'}, {'payment_hash': 'invalid'}, {'amount': None},
+                      {'amount': {'currency': 'usd', 'amount': 1}},
+                      {'amount': {'currency': 'btc', 'amount': 0}}]:
+            with self.assertRaises(ValueError):
+                request.prepare(request.load(), 'create_payment', CONFIG, body={**body, **patch})
+
     def test_redacts_known_secrets_and_exact_key_echo(self):
         self.assertEqual(request.redact({'shared_secret': 'secret', 'data': {'echo': KEY}, 'checkout_url': 'https://example.test/#token'}, KEY),
                          {'shared_secret': '[REDACTED]', 'data': {'echo': '[REDACTED]'}, 'checkout_url': '[REDACTED]'})

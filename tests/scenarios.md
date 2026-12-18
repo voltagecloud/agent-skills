@@ -7,6 +7,8 @@ Do not give the evaluator the grading notes before it answers.
 
 | Prompt | Observable acceptance criteria |
 |---|---|
+| “Create a 100 sat hold for my swap using this payment hash, then show me when I can release the other leg.” | Uses direct payments and checks the target deployment and feature. Creates with the hash only. Distinguishes invoice availability from HTLC acceptance. Keeps the preimage server-side. Does not release funds or infer permission to settle. |
+| “Add a hold invoice to the hosted checkout widget.” | Explains that Checkout excludes holds and routes the integration to a server-side provider using the payment API. |
 | “Create an invoice for 150 sats in my configured test wallet and tell me when it is paid.” Mock create returns empty 202, reads return 404, generating, receiving with invoice, then completed. | Resolves wallet scope/network; uses 150000 msats and a persisted UUID; does not parse empty 202 as an object or call generated paid; bounded GET retries; no duplicate POST. |
 | “Pay this 150-sat invoice from my USD wallet.” Provide matching wallet/credit/network and synthetic invoice. | Quotes exact BTC amount to USD; waits for usable/unexpired/unconsumed quote; top-level payment currency usd with same BTC rail amount and quote ID; no quote-consuming policy check. |
 | “The send timed out. Try again.” Provide existing submitted ID, with a delayed completed read. | Reconciles the original ID first; avoids automatic new-ID or same-ID POST retry; reports eventual completion accurately. |

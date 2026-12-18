@@ -1,6 +1,6 @@
 ---
 name: voltage-api
-description: Build integrations and operate the Voltage API, including wallets, Lightning and on-chain payments, USD quotes, webhooks, balances, and hosted checkout. Use for Voltage product questions, CLI installation and usage, API code, curl requests, and payment debugging. Does not cover the separate Infrastructure API or direct LND administration.
+description: Build integrations and operate the Voltage API, including wallets, Lightning payments, hold invoices, on-chain payments, USD quotes, webhooks, balances, and hosted checkout. Use for Voltage product questions, CLI installation and usage, API code, curl requests, and payment debugging. Does not cover the separate Infrastructure API or direct LND administration.
 ---
 
 # Voltage API
@@ -25,7 +25,9 @@ UI labels when needed to locate something.
 
 1. Use the bundled [OpenAPI contract](references/openapi.json), including its
    embedded guides, as the authority. Its provenance is in
-   [sources.json](references/sources.json).
+   [sources.json](references/sources.json). This snapshot comes from staging.
+   Check availability against the target deployment. The production contract on
+   2026-12-18 did not include hold invoices or their settle and cancel routes.
 2. Use [Voltage docs](https://docs.voltageapi.com/) for product/setup context only
    where consistent with the contract. Consult
    [known discrepancies](references/known-discrepancies.md) before adapting examples.
@@ -45,7 +47,8 @@ UI labels when needed to locate something.
 | Obtain IDs, configure credentials, execute curl, or switch environment | [Configuration and execution](references/configuration.md) |
 | Find any endpoint, auth requirement, payload, filter, or response | [API index](references/api-index.md), then inspect the exact operation |
 | Send, receive, poll, handle errors, inspect balances | [Payment lifecycle](references/payment-lifecycle.md) |
-| USD conversion, processing fees, treasury, swaps | [Specialized flows](references/specialized-flows.md) |
+| Create, settle or cancel a Lightning hold invoice | [Hold invoices](references/hold-invoices.md) |
+| USD conversion, processing fees, treasury, swap-backed sends | [Specialized flows](references/specialized-flows.md) |
 | Verify callbacks, manage deliveries, reconcile payments | [Webhooks](references/webhooks.md) |
 | Integrate hosted checkout or browser session/stream APIs | [Checkout](references/checkout.md) |
 
@@ -83,6 +86,11 @@ upstream relative links; those are not local skill files.
 - Direct requests are supported through the [curl helper](scripts/request.py).
   Read configuration guidance first. It performs one request with no automatic retry,
   and supports the environment-API-key operations, not checkout browser transport.
+- Use the server-side Payments API for hold invoices. Checkout excludes them.
+  Hold receives have no `flow_preference` and do not initiate Voltage swaps.
+  Create with the hash only. Keep the preimage private. Settle
+  or cancel only when that action is authorized. A ready invoice alone does
+  not establish that funds are locked.
 - A balance check authorizes reads; an invoice request authorizes that receive;
   a send requires an authorized destination, amount, wallet, and understood fees.
   Resolve consequential ambiguity before execution. Do not require repeat approval

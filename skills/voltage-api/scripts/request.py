@@ -17,7 +17,7 @@ from contract import find_operation, load
 BASE_URL = 'https://voltageapi.com/v1'
 CONFIG_KEYS = {'VOLTAGE_API_KEY', 'VOLTAGE_ORGANIZATION_ID', 'VOLTAGE_ENVIRONMENT_ID', 'VOLTAGE_WALLET_ID'}
 SECRET_OPERATIONS = {'create_webhook', 'generate_webhook_key', 'create_session'}
-SECRET_FIELDS = {'shared_secret', 'checkout_token', 'checkout_url', 'stream_token', 'api_key', 'preimage'}
+SECRET_FIELDS = {'shared_secret', 'checkout_token', 'checkout_url', 'stream_token', 'api_key', 'preimage', 'payload'}
 
 
 def read_config(path, required=False):
@@ -67,6 +67,37 @@ def pairs(items, unique=False):
     return result
 
 
+def check_hold(operation, body):
+    if operation in ('settle_payment', 'cancel_payment'):
+        try:
+            identifier = UUID(str(body.get('operation_id')))
+        except ValueError:
+            raise ValueError('Missing or invalid operation_id') from None
+        if not identifier.int:
+            raise ValueError('Use a non-nil operation_id')
+        if operation == 'cancel_payment':
+            if set(body) != {'operation_id'}:
+                raise ValueError('Cancel accepts only operation_id')
+            return
+        payload = body.get('payload')
+        if (set(body) != {'operation_id', 'payload'} or not isinstance(payload, str)
+                or len(payload) > 16384 or not re.fullmatch(r'[A-Za-z0-9_-]+(?:[.][A-Za-z0-9_-]+){4}', payload)):
+            raise ValueError('Hold settlement requires an encrypted compact JWE')
+    if body.get('payment_kind') == 'bolt11hold':
+        fields = {'id', 'wallet_id', 'payment_kind', 'payment_hash', 'amount', 'expiration', 'metadata', 'quote_id'}
+        if operation != 'create_payment' or set(body) - fields:
+            raise ValueError('Use the hash-only create_payment shape for holds')
+        if not isinstance(body.get('payment_hash'), str) or not re.fullmatch(r'[0-9a-fA-F]{64}', body['payment_hash']):
+            raise ValueError('Supply a 64-hex payment_hash')
+        amount = body.get('amount')
+        if (not isinstance(amount, dict) or set(amount) - {'currency', 'amount', 'unit'}
+                or amount.get('currency') not in ('btc', 'usd')
+                or type(amount.get('amount')) is not int or amount['amount'] <= 0):
+            raise ValueError('Use a fixed positive BTC or USD amount')
+        if amount['currency'] == 'usd' and not body.get('quote_id'):
+            raise ValueError('USD holds require a quote')
+
+
 def prepare(spec, operation_id, config, params=(), query=(), body=None):
     path, method, operation = find_operation(spec, operation_id)
     auth = operation.get('security', spec.get('security', []))
@@ -102,6 +133,7 @@ def prepare(spec, operation_id, config, params=(), query=(), body=None):
             raise ValueError('This operation does not accept a request body')
         if not isinstance(body, dict):
             raise ValueError('The request JSON must be an object')
+        check_hold(operation_id, body)
     return method, BASE_URL + path + ('?' + urlencode(query) if query else ''), key
 
 

@@ -78,13 +78,20 @@ class ContractTests(unittest.TestCase):
             inspector.guide_section(self.spec, 'Payments', 'nonexistent')
 
     def test_authored_json_examples_match_contract(self):
-        mappings = {'payment-lifecycle.md': 'PaymentRequest', 'webhooks.md': 'NewWebhookRequest', 'checkout.md': 'CreateCheckoutSessionRequest'}
+        mappings = {'hold-invoices.md': 'PaymentRequest', 'payment-lifecycle.md': 'PaymentRequest', 'webhooks.md': 'NewWebhookRequest', 'checkout.md': 'CreateCheckoutSessionRequest'}
         for filename, schema in mappings.items():
             examples = re.findall(r'```json\n(.*?)\n```', (SKILL / 'references' / filename).read_text(), re.S)
             self.assertTrue(examples)
             for example in examples:
                 with self.subTest(file=filename, example=example[:60]):
                     self.validator(schema).validate(json.loads(example))
+
+    def test_hold_is_a_direct_receive_only(self):
+        schemas = self.spec['components']['schemas']
+        self.assertIn('bolt11hold', schemas['HoldReceiveKind']['enum'])
+        self.assertNotIn('bolt11hold', schemas['CheckoutPaymentKindDoc']['enum'])
+        self.assertEqual(schemas['CreateCheckoutSessionRequest']['properties']['payment_kind']['$ref'],
+                         '#/components/schemas/CheckoutPaymentKindDoc')
 
     def test_units_and_request_variants_reject_invalid_shapes(self):
         for value in [{'currency': 'btc', 'amount': 1.5}, {'currency': 'usd', 'amount': 100, 'unit': 'msats'}, {'currency': 'asset:123', 'amount': 1}]:

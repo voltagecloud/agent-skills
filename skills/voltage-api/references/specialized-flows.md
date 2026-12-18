@@ -105,6 +105,9 @@ returns empty `202`; use the normal payment read. An already-visible ID produces
 
 ## Node-backed swap sends: explicit provisioning
 
+A [Lightning hold invoice](hold-invoices.md) is a receive. Do not select this
+send flow for a hold, even if the caller operates a swap service.
+
 Most integrations should omit `flow_preference`. Only use swaps for an eligible
 node-backed wallet with Voltage-enabled fulfillment infrastructure. They require
 a private customer/swap-node channel, appropriate liquidity/funds, available nodes

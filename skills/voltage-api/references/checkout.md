@@ -51,6 +51,9 @@ replay contract must not be generalized to normal payment POSTs.
 
 ## Amounts and methods
 
+Checkout excludes `bolt11hold`. Route [hold invoices](hold-invoices.md)
+through the server-side Payments API and keep preimages out of the widget.
+
 Follow `CreateCheckoutSessionRequest`, not a narrower demo's method list. BTC
 uses msats, USD uses cents. Fixed Bitcoin receives accept BTC or USD; USD requires
 a USD-backed line of credit. Taproot Asset receives require a matching fixed asset
