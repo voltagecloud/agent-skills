@@ -19,8 +19,11 @@ curl helper and example client target production. Do not send staging requests
 to them. A CLI profile selects scope and credentials. Also select the intended
 API host using the installed CLI's instructions.
 
-A Voltage administrator must enable hold creation on the wallet's line of
-credit. A `feature_flag_disabled` error calls for checking that setting.
+On deployments with `hold_invoice_settings`, eligible wallets allow creation
+by default. For `feature_flag_disabled`, check the wallet and credit line
+preferences and any organization restriction. Both `enabled` and
+`parent_enabled` must be true. Never change access just to retry a payment.
+On older deployments, ask Voltage to check the credit line's administrator setting.
 Existing holds can still be resolved when creation is disabled.
 
 ## Create and read
