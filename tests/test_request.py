@@ -102,6 +102,36 @@ class RequestTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 request.prepare(request.load(), 'create_payment', CONFIG, body={**body, **patch})
 
+    def test_hold_policy_and_expiry_bounds(self):
+        hold = {'id': ENV, 'wallet_id': WALLET, 'payment_kind': 'bolt11hold',
+                'payment_hash': 'ab' * 32, 'amount': {'currency': 'btc', 'amount': 1000}}
+        for operation, base, field, maximum in [
+                ('create_payment', hold, 'expiration', 7200),
+                ('update_wallet_policies', {}, 'max_active_hold_invoices', 100)]:
+            for value in (1, maximum, None):
+                method, url, _ = request.prepare(request.load(), operation, CONFIG, body={**base, field: value})
+                if operation == 'update_wallet_policies':
+                    self.assertEqual(method, 'PATCH')
+                    self.assertTrue(url.endswith(f'/organizations/{ORG}/wallets/{WALLET}/policies'))
+            for value in (True, -1, 0, 2.5, '2', maximum + 1):
+                with self.assertRaises(ValueError):
+                    request.prepare(request.load(), operation, CONFIG, body={**base, field: value})
+
+    def test_hold_settings_use_an_explicit_scope_and_resource_id(self):
+        for scope in ('wallet', 'line_of_credit'):
+            params = {'scope': scope, 'resource_id': WALLET}
+            for operation, expected, body in [('get_hold_invoice_settings', 'GET', None),
+                                               ('set_hold_invoice_preference', 'PUT', {'enabled': False})]:
+                method, url, _ = request.prepare(request.load(), operation, CONFIG, params, body=body)
+                self.assertEqual(expected, method)
+                self.assertTrue(url.endswith(f'/environments/{ENV}/hold_invoice_settings/{scope}/{WALLET}'))
+        for scope in ('organization', '../wallet', '', WALLET):
+            with self.assertRaises(ValueError):
+                request.prepare(request.load(), 'get_hold_invoice_settings', CONFIG, {**params, 'scope': scope})
+        for body in ({}, {'enabled': 1}, {'enabled': True, 'parent_enabled': True}):
+            with self.assertRaises(ValueError):
+                request.prepare(request.load(), 'set_hold_invoice_preference', CONFIG, params, body=body)
+
     def test_redacts_known_secrets_and_exact_key_echo(self):
         self.assertEqual(request.redact({'shared_secret': 'secret', 'data': {'echo': KEY}, 'checkout_url': 'https://example.test/#token'}, KEY),
                          {'shared_secret': '[REDACTED]', 'data': {'echo': '[REDACTED]'}, 'checkout_url': '[REDACTED]'})

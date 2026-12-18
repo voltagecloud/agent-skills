@@ -26,6 +26,27 @@ preferences and any organization restriction. Both `enabled` and
 On older deployments, ask Voltage to check the credit line's administrator setting.
 Existing holds can still be resolved when creation is disabled.
 
+Use `get_hold_invoice_settings` to read a preference for `scope=wallet` or
+`scope=line_of_credit` and its UUID in `resource_id`. If explicitly authorized,
+use `set_hold_invoice_preference` with `{"enabled":false}` to opt out or
+`{"enabled":true}` to restore inheritance. Both operations take the
+organization and environment IDs.
+
+## Wallet capacity
+
+On staging, 64 active holds per wallet is the default. Unpaid invoices reserve
+capacity too. Wallets share 100 reservations per issuer. This is separate from
+the channel's remaining HTLC slots. Use `get_wallet_policies` with organization
+and wallet IDs. Find `type=max_active_hold_invoices` in `policies` and read
+`data.limit`. No entry means the default applies.
+
+Only with authorization, use `update_wallet_policies` with a partial body like
+`{"max_active_hold_invoices":80}`. Use 1–100 or `null` to remove this override.
+Omission preserves it. Never replay a full GET response as the PATCH body.
+After HTTP 202, poll the read with bounded backoff to confirm. Lowering the
+limit leaves existing holds in place. Read and Write permissions apply to
+reads and changes respectively.
+
 ## Create and read
 
 Persist the payment UUID with your transaction. Use the agreed 32-byte
@@ -36,7 +57,11 @@ store them securely and hash the raw bytes. Never ask for a preimage in chat.
 
 Submit `create_payment` to
 `POST /v1/organizations/{organization_id}/environments/{environment_id}/payments`.
-Replace all IDs and the example hash. This requests 100 sats for 600 seconds.
+Replace all IDs and the example hash. This requests 100 sats for two hours.
+On staging, `expiration` accepts 1–7200 whole seconds from issuance. The
+default is 600 seconds. Quotes and HTLC safety deadlines can shorten the
+available time. Check `data.expires_at`. No duration guarantees a Bitcoin
+confirmation count. A provider must independently verify its on-chain leg.
 
 ```json
 {
@@ -45,7 +70,7 @@ Replace all IDs and the example hash. This requests 100 sats for 600 seconds.
   "payment_kind": "bolt11hold",
   "payment_hash": "046da83abc69295e3e71892cb9ad84212841019cb18d8298fb827581787ebbc5",
   "amount": {"currency": "btc", "amount": 100000},
-  "expiration": 600
+  "expiration": 7200
 }
 ```
 

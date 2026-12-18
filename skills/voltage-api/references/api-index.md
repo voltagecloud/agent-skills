@@ -3,7 +3,7 @@
 Generated from [openapi.json](openapi.json); do not edit by hand.
 
 Paths are relative to `/v1`. Check the target deployment and [snapshot provenance](sources.json) before use.
-50 operations across 41 paths.
+52 operations across 42 paths.
 
 Inspect the exact operation by ID with `scripts/inspect-operation.py`.
 Use `--part request`, `--part response`, or `--part all`. The output includes
@@ -69,6 +69,13 @@ operation IDs retain upstream terminology.
 | `get_bill_as_user` | `GET /organizations/{organization_id}/bills/{bill_id}` | bearer_token OR api_key | 200, 400, 401, 403, 404, 500 |
 | `get_bills_as_user` | `GET /organizations/{organization_id}/bills` | api_key OR bearer_token | 200, 400, 401, 403, 500 |
 | `get_bill_summary_as_user` | `GET /organizations/{organization_id}/bills/summary` | api_key OR bearer_token | 200, 400, 401, 403, 500 |
+
+## Feature Flags
+
+| Operation ID | Method and path | Authentication | Responses |
+|---|---|---|---|
+| `get_hold_invoice_settings` | `GET /organizations/{organization_id}/environments/{environment_id}/hold_invoice_settings/{scope}/{resource_id}` | api_key OR bearer_token | 200, 400, 401, 403, 404, 500 |
+| `set_hold_invoice_preference` | `PUT /organizations/{organization_id}/environments/{environment_id}/hold_invoice_settings/{scope}/{resource_id}` | api_key OR bearer_token | 204, 400, 401, 403, 404, 413, 415, 422, 500 |
 
 ## Webhooks
 

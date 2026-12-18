@@ -15,6 +15,12 @@ These commands are newer than the release documented above. Follow the
 [hold invoice guide](hold-invoices.md) for availability, handling preimages,
 request bodies and execution. Older binaries cannot submit these operations.
 
+For builds with `voltage payments hold-settings --help`, use `get` or `set`
+with the resource UUID and `--scope wallet` or `--scope line_of_credit`.
+Use `wallets policies get` to check capacity. An authorized `wallets policies
+update` takes a partial JSON file via `--data`. Preview before execution.
+The [hold invoice guide](hold-invoices.md) covers expiry and capacity.
+
 ## Discover and install
 
 Check `command -v voltage` (PowerShell: `Get-Command voltage`), then:
