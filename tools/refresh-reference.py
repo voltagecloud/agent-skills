@@ -35,7 +35,7 @@ def validate(data):
 def index(spec):
     lines = ['# Voltage API operation index', '',
              'Generated from [openapi.json](openapi.json); do not edit by hand.', '',
-             'Base URL: `https://voltageapi.com/v1`. Every path below is relative to it.',
+             'Paths are relative to `/v1`. Check the target deployment and [snapshot provenance](sources.json) before use.',
              f'{sum(1 for _ in operations(spec))} operations across {len(spec["paths"])} paths.', '',
              'Inspect the exact operation by ID with `scripts/inspect-operation.py`.',
              'Use `--part request`, `--part response`, or `--part all`. The output includes',

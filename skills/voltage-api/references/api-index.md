@@ -2,8 +2,8 @@
 
 Generated from [openapi.json](openapi.json); do not edit by hand.
 
-Base URL: `https://voltageapi.com/v1`. Every path below is relative to it.
-47 operations across 38 paths.
+Paths are relative to `/v1`. Check the target deployment and [snapshot provenance](sources.json) before use.
+50 operations across 41 paths.
 
 Inspect the exact operation by ID with `scripts/inspect-operation.py`.
 Use `--part request`, `--part response`, or `--part all`. The output includes
@@ -29,6 +29,7 @@ operation IDs retain upstream terminology.
 | `get_wallet` | `GET /organizations/{organization_id}/wallets/{wallet_id}` | api_key OR bearer_token | 200, 400, 401, 403, 404, 500 |
 | `delete_wallet` | `DELETE /organizations/{organization_id}/wallets/{wallet_id}` | api_key OR bearer_token | 202, 400, 401, 403, 404, 500 |
 | `update_wallet` | `PATCH /organizations/{organization_id}/wallets/{wallet_id}` | api_key OR bearer_token | 202, 400, 401, 403, 404, 413, 415, 422, 500 |
+| `get_wallet_summary` | `GET /organizations/{organization_id}/wallets/summary` | api_key OR bearer_token | 200, 400, 401, 403, 500 |
 | `get_wallet_ledger_as_user` | `GET /organizations/{organization_id}/wallets/{wallet_id}/ledger` | api_key OR bearer_token | 200, 400, 401, 403, 404, 500 |
 
 ## Wallet Policies
@@ -44,6 +45,8 @@ operation IDs retain upstream terminology.
 |---|---|---|---|
 | `get_payments` | `GET /organizations/{organization_id}/environments/{environment_id}/payments` | api_key OR bearer_token | 200, 400, 401, 403, 500, 503 |
 | `create_payment` | `POST /organizations/{organization_id}/environments/{environment_id}/payments` | api_key OR bearer_token | 202, 400, 401, 403, 409, 413, 415, 422, 500 |
+| `settle_payment` | `POST /organizations/{organization_id}/environments/{environment_id}/payments/{payment_id}/settle` | api_key OR bearer_token | 202, 400, 401, 403, 404, 413, 415, 422, 500, 503 |
+| `cancel_payment` | `POST /organizations/{organization_id}/environments/{environment_id}/payments/{payment_id}/cancel` | api_key OR bearer_token | 202, 400, 401, 403, 404, 413, 415, 422, 500, 503 |
 | `create_treasury_movement` | `POST /organizations/{organization_id}/environments/{environment_id}/treasury_movements` | api_key OR bearer_token | 202, 400, 401, 403, 404, 409, 413, 415, 422, 500 |
 | `check_payment` | `POST /organizations/{organization_id}/environments/{environment_id}/payments/check` | api_key OR bearer_token | 202, 400, 401, 403, 409, 413, 415, 422, 500 |
 | `get_payment_summary` | `GET /organizations/{organization_id}/environments/{environment_id}/payments/summary` | api_key OR bearer_token | 200, 400, 401, 403, 500, 503 |

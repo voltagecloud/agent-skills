@@ -4,6 +4,9 @@ Authority: OpenAPI tag `Payments`, operations `create_payment`, `get_payment`,
 `get_payments`, `check_payment`, `get_wallet`, and their referenced schemas.
 Use the inspector for exact payloads and complete response/error definitions.
 
+For conditional Lightning receives, follow [Hold invoices](hold-invoices.md).
+The ordinary invoice example below settles automatically.
+
 ## Receive a Lightning invoice
 
 1. Resolve the intended wallet and verify its scope, network, active state, and
@@ -100,6 +103,11 @@ Branch on `direction`, then `type`. Sends expose `data.outflows`; receives expos
 `data.receipts`. Arrays may be empty during processing or contain several entries.
 Read actual currency/unit fields instead of assuming every BTC-rail response is
 expressed in BTC, especially for cross-currency display amounts.
+
+Use `get_all_organizations_wallets_as_user` to list wallets. Without paging
+it returns an array. Request `pagination=cursor` for wallet page filters,
+then follow `next_cursor` while `has_more` is true. Use `get_wallet_summary`
+for the organization summary.
 
 The `get_wallet` response contains `balances`, `holds`, and `pending_settlements`.
 Report each relevant balance's `available` and `total` in its actual currency and

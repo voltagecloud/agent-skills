@@ -50,14 +50,15 @@
     }
   ],
   "contract": {
-    "url": "https://voltageapi.com/v1/openapi/docs.json",
-    "retrieved_at": "2026-10-02T16:35:48+00:00",
-    "sha256": "47801fa91fab322aa7e0c6aeccd450cd2f353d7a93104d2bfc46f72ceceba1ea",
-    "reference_page": "https://voltageapi.com/v1/docs",
+    "environment": "Voltage staging, public API projection",
+    "path": "/v1/openapi/docs.json",
+    "production_url": "https://voltageapi.com/v1/openapi/docs.json",
+    "retrieved_at": "2026-12-18T19:22:16.330330+00:00",
+    "sha256": "86dc0f73a228d9c57f14f92135b4ee4862bd49d3d7970a1a6fc71a7aa0d200fe",
     "file": "openapi.json",
     "openapi": "3.1.0",
     "info_version": "1.0.0",
-    "operation_count": 47
+    "operation_count": 50
   },
   "owner_guidance": {
     "recorded_on": "2026-09-08",

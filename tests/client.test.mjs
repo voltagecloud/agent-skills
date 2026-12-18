@@ -150,3 +150,46 @@ test('rejects missing/unknown IDs, stale/future/malformed timestamps, and malfor
     assert.throws(() => verifyWebhook(raw, headers, keys, clock));
   }
 });
+
+import { constants, createDecipheriv, generateKeyPairSync, privateDecrypt, randomBytes, randomUUID } from 'node:crypto';
+import { paymentHash, sealHold } from '../skills/voltage-api/assets/hold-settlement.ts';
+
+test('hold settlement binds the issued key, invoice, scope and operation inside the JWE', () => {
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 3072 });
+  const preimage = randomBytes(32);
+  const operation = randomUUID();
+  const scope = { organization_id: config.organizationId, environment_id: config.environmentId, wallet_id: wallet, payment_id: id };
+  const key = {
+    key_id: randomUUID(), purpose: 'decryption', key_spec: 'rsa_3072_spki',
+    envelope_format: 'jwe_compact_v1', envelope_version: 1,
+    public_key: publicKey.export({ format: 'der', type: 'spki' }).toString('base64'),
+  };
+  const data = { payment_hash: paymentHash(preimage), settlement_key: key, expires_at: new Date(Date.now() + 600000).toISOString() };
+  const hold = { ...payment('receiving', 'receive', data), type: 'bolt11hold', wallet_id: wallet };
+  const result = sealHold(scope, hold, operation, preimage);
+  assert.equal(result.operation_id, operation);
+  assert.equal(JSON.stringify(result).includes(preimage.toString('hex')), false);
+  const [header, ...parts] = result.payload.split('.');
+  assert.deepEqual(JSON.parse(Buffer.from(header, 'base64url')), {
+    alg: 'RSA-OAEP-256', enc: 'A256GCM', kid: key.key_id, typ: 'application/vnd.voltage.hold-settlement+jwe', ver: 1,
+  });
+  const [wrapped, iv, ciphertext, tag] = parts.map(p => Buffer.from(p, 'base64url'));
+  const cek = privateDecrypt({ key: privateKey, padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' }, wrapped);
+  const decipher = createDecipheriv('aes-256-gcm', cek, iv);
+  decipher.setAAD(Buffer.from(header, 'ascii'));
+  decipher.setAuthTag(tag);
+  const decoded = JSON.parse(Buffer.concat([decipher.update(ciphertext), decipher.final()]));
+  assert.deepEqual(decoded, {
+    ...scope, key_id: key.key_id, operation_id: operation, operation: 'settle', payment_hash: data.payment_hash,
+    operation_expires_at: Math.floor(Date.parse(data.expires_at) / 1000), preimage: preimage.toString('hex'),
+  });
+  assert.throws(() => sealHold(scope, hold, operation, randomBytes(32)), /hash/);
+  assert.throws(() => sealHold(scope, hold, 'invalid', preimage), /UUID/);
+  assert.throws(() => sealHold(scope, { ...hold, id: randomUUID() }, operation, preimage), /scope/);
+  assert.throws(() => sealHold(scope, { ...hold, status: 'completed' }, operation, preimage), /state/);
+  assert.throws(() => paymentHash(Buffer.alloc(31)), /32-byte/);
+  for (const patch of [{ expires_at: '2000-01-01T00:00:00Z' }, { expires_at: null }, { settlement_key: null },
+                       { settlement_key: { ...key, envelope_version: 2 } }]) {
+    assert.throws(() => sealHold(scope, { ...hold, data: { ...data, ...patch } }, operation, preimage));
+  }
+});

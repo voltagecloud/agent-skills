@@ -7,6 +7,14 @@ Verified against release **v0.1.0** on 2026-09-22:
 The CLI is open source and publicly installable. Use it for supported operations
 when available; retain the API contract for application code and exact payloads.
 
+## Hold invoice support
+
+Check `voltage payments receive --help` for `bolt11hold` and `--payment-hash`
+and check `voltage payments settle --help` and `voltage payments cancel --help`.
+These commands are newer than the release documented above. Follow the
+[hold invoice guide](hold-invoices.md) for availability, handling preimages,
+request bodies and execution. Older binaries cannot submit these operations.
+
 ## Discover and install
 
 Check `command -v voltage` (PowerShell: `Get-Command voltage`), then:
