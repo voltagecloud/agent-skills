@@ -70,8 +70,8 @@ def pairs(items, unique=False):
 def check_hold(operation, body):
     if operation == 'update_wallet_policies':
         limit = body.get('max_active_hold_invoices')
-        if limit is not None and (type(limit) is not int or not 1 <= limit <= 100):
-            raise ValueError('max_active_hold_invoices must be an integer from 1 to 100 or null')
+        if limit is not None and (type(limit) is not int or not 1 <= limit <= 2**32 - 1):
+            raise ValueError('max_active_hold_invoices must be a positive 32-bit unsigned integer or null')
     if operation == 'set_hold_invoice_preference':
         if set(body) != {'enabled'} or type(body['enabled']) is not bool:
             raise ValueError('Provide only a boolean enabled preference')

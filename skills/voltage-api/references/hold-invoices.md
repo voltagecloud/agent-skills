@@ -34,14 +34,15 @@ organization and environment IDs.
 
 ## Wallet capacity
 
-On staging, 64 active holds per wallet is the default. Unpaid invoices reserve
-capacity too. Wallets share 100 reservations per issuer. This is separate from
-the channel's remaining HTLC slots. Use `get_wallet_policies` with organization
+A wallet defaults to 1,000 active holds. Unpaid invoices reserve capacity
+too. Paid holds can use multiple HTLC slots, and channels can fill up
+before the reservation limit is reached. Use `get_wallet_policies` with organization
 and wallet IDs. Find `type=max_active_hold_invoices` in `policies` and read
 `data.limit`. No entry means the default applies.
 
 Only with authorization, use `update_wallet_policies` with a partial body like
-`{"max_active_hold_invoices":80}`. Use 1–100 or `null` to remove this override.
+`{"max_active_hold_invoices":50000}`. Use a positive 32-bit unsigned integer
+or `null` to remove the override.
 Omission preserves it. Never replay a full GET response as the PATCH body.
 After HTTP 202, poll the read with bounded backoff to confirm. Lowering the
 limit leaves existing holds in place. Read and Write permissions apply to
