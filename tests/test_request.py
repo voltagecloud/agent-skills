@@ -107,7 +107,7 @@ class RequestTests(unittest.TestCase):
                 'payment_hash': 'ab' * 32, 'amount': {'currency': 'btc', 'amount': 1000}}
         for operation, base, field, maximum in [
                 ('create_payment', hold, 'expiration', 7200),
-                ('update_wallet_policies', {}, 'max_active_hold_invoices', 100)]:
+                ('update_wallet_policies', {}, 'max_active_hold_invoices', 2**32 - 1)]:
             for value in (1, maximum, None):
                 method, url, _ = request.prepare(request.load(), operation, CONFIG, body={**base, field: value})
                 if operation == 'update_wallet_policies':
