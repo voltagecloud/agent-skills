@@ -16,14 +16,25 @@ checked at commit `ae5527e`) but are **not in release v0.2.0**. Confirm with
 `voltage payments settle --help`; older binaries cannot submit these operations.
 Use the [hold invoice guide](hold-invoices.md) for availability and the full flow.
 
-Short flow, same as the API guide: create and share `data.payment_request` while
-the merchant checks stock; a `receive`/`detected` webhook only prompts an
-authenticated read; `get PAYMENT_ID --wait accepted` (funds held, zero credit;
-the wait also ends on `completed`, `failed` or `expired`, so check the returned
-status and expiry); then choose ONE of `settle` or `cancel`; HTTP 202 only queues,
-and only `completed` confirms credit. A staging profile alone does not switch API
-hosts; check `voltage context` first. Writes preview only when `VOLTAGE_EXECUTE=0` and no `--execute`. Run an
-`--execute` example only with the user's authorization.
+In a Lightning-to-on-chain Bitcoin swap, share `data.payment_request` with
+the payer. Once they pay, a verified `receive`/`detected` event prompts
+authenticated GETs until `accepted` (funds held, no wallet credit).
+The provider independently monitors its conditional Bitcoin transaction,
+which may have its own claim/refund timelock. Voltage neither checks
+confirmations nor performs this swap.
+
+Expiry runs from issuance (default 600 seconds, maximum 7,200). Acceptance
+never resets it. Leave a settlement margin before `data.expires_at` or any
+earlier quote or HTLC safety deadline. Two hours cannot guarantee confirmations.
+
+Check `voltage context` first. A staging profile alone does not switch hosts.
+Run an `--execute` example only with the user's authorization.
+
+The CLI demo generates a local preimage. For a swap, skip
+`generate-preimage` and replace
+`--preimage-file hold.preimage` on **receive** with `--payment-hash AGREED_HASH`.
+You may learn the preimage later. For settlement, point `--preimage-file`
+at a private file containing that verified matching preimage.
 
 Preview mode: `VOLTAGE_EXECUTE=1` (or `true`) makes a command write even without
 `--execute`. To preview, run with `VOLTAGE_EXECUTE=0` set explicitly **and**
@@ -35,23 +46,28 @@ voltage payments generate-preimage --output-file hold.preimage --execute
 # Executable: create the invoice from the file's hash
 voltage payments receive --wallet WALLET_ID --currency btc --kind bolt11hold \
   --preimage-file hold.preimage --amount 1000 --unit sats --wait ready --execute
+# Share data.payment_request with the payer. After verified receive/detected:
 # Read-only: wait until funds are held
 voltage payments get PAYMENT_ID --wait accepted
 ```
 
 Check the wait result before choosing: the returned `status` must be `accepted`
 and `data.expires_at` still in the future. The wait also ends on `completed`,
-`failed` or `expired`; then do not settle or cancel. Choose exactly ONE of the
-two blocks below and never run both.
+`failed` or `expired`; then do not settle or cancel. Choose at most one action.
+HTTP 202 only queues it. Verify `completed` for credit or check `failed`
+details for cancellation with zero credit.
 
-Settle (executable, authorized only). No `--data`: the CLI builds `{id, payload}`.
+Settle only with authorization, verified swap conditions, a matching preimage
+and enough time left. No `--data`: the CLI builds `{id, payload}`.
 
 ```sh
 voltage payments settle PAYMENT_ID --preimage-file hold.preimage --execute
 voltage payments get PAYMENT_ID --wait completed
 ```
 
-Cancel instead (executable, authorized only). No request body.
+If the swap cannot safely proceed, follow its abort/refund rules. Cancel
+Lightning only when safe and authorized (no body). Cancellation cannot
+undo an on-chain payment.
 
 ```sh
 voltage payments cancel PAYMENT_ID --execute
