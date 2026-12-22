@@ -165,24 +165,41 @@ Hold commands are on `voltagecloud/voltage-cli` master
 but not in release v0.2.0. Check `voltage payments settle --help` first; see
 [CLI support](cli.md). A staging profile alone does not switch API hosts: check
 the endpoint, network and account (`voltage context`, `voltage auth status`)
-before any write. Changes only preview unless `--execute` is given. **Executable
+before any write. Changes preview only with `VOLTAGE_EXECUTE=0` set and `--execute` omitted. **Executable
 examples below carry `--execute`: run one only when the user has authorized that
-exact write.** Omit the flag to preview. Replace uppercase placeholders.
+exact write.** Replace uppercase placeholders.
+
+Preview mode: `VOLTAGE_EXECUTE=1` (or `true`) makes a command write even without
+`--execute`. To preview, run with `VOLTAGE_EXECUTE=0` set explicitly **and**
+`--execute` omitted, for example `VOLTAGE_EXECUTE=0 voltage payments cancel PAYMENT_ID`.
 
 ```sh
-# Executable (writes a new private file). Offline; prints only the hash
+# Executable (new private file, offline, prints only the hash)
 voltage payments generate-preimage --output-file hold.preimage --execute
-# Executable: creates the invoice; the request carries the hash, never the preimage
+# Executable: create the invoice from the file's hash
 voltage payments receive --wallet WALLET_ID --currency btc --kind bolt11hold \
   --preimage-file hold.preimage --amount 1000 --unit sats --wait ready --execute
-# Read-only: wait until funds are held; also stops on completed, failed or expired
+# Read-only: wait until funds are held
 voltage payments get PAYMENT_ID --wait accepted
-# Executable, choice 1: the CLI builds {id, payload} itself. There is no --data
+```
+
+Check the wait result before choosing: the returned `status` must be `accepted`
+and `data.expires_at` still in the future. The wait also ends on `completed`,
+`failed` or `expired`; then do not settle or cancel. Choose exactly ONE of the
+two blocks below and never run both.
+
+Settle (executable, authorized only). No `--data`: the CLI builds `{id, payload}`.
+
+```sh
 voltage payments settle PAYMENT_ID --preimage-file hold.preimage --execute
-# Read-only: confirm credit
 voltage payments get PAYMENT_ID --wait completed
-# Executable, choice 2 (instead of settle): bodyless cancel
+```
+
+Cancel instead (executable, authorized only). No request body.
+
+```sh
 voltage payments cancel PAYMENT_ID --execute
+voltage payments get PAYMENT_ID
 ```
 
 Use one private file per invoice. The CLI hashes the decoded 32 bytes (not the
