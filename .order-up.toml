@@ -1,0 +1,6 @@
+version = 2
+
+[stages.verify]
+name = "agent-skills skill validation"
+trigger = ["verification"]
+argv = ["python3", "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py", "-v"]
