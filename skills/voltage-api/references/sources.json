@@ -50,23 +50,14 @@
     }
   ],
   "contract": {
-    "environment": "Voltage staging, public API projection",
-    "path": "/v1/openapi/docs.json",
-    "production_url": "https://voltageapi.com/v1/openapi/docs.json",
-    "retrieved_url": "https://staging.voltageapi.com/v1/openapi/docs.json",
-    "retrieved_at": "2026-12-22T16:22:00+00:00",
+    "url": "https://voltageapi.com/v1/openapi/docs.json",
+    "retrieved_at": "2026-12-22T18:09:07.634225+00:00",
     "sha256": "1b4784bdd03d34a049b525733a023b02675ee2bbcd6372ebfbb269e0c785d8f7",
+    "reference_page": "https://voltageapi.com/v1/docs",
     "file": "openapi.json",
     "openapi": "3.1.0",
     "info_version": "1.0.0",
-    "operation_count": 52,
-    "reference_page": "https://voltageapi.com/v1/docs",
-    "prior_snapshot": {
-      "sha256": "a813570ea8e357e2bc0e6a65785c4f3a6a4baa6c2a0c5d41c393a68007a4e3a5",
-      "generated_at": "2026-12-19T00:27:56.223815+00:00",
-      "schema_source": "https://github.com/voltagecloud/backend/commit/ae3a9295ee1793adb12d7d095dc66ec9b3723232"
-    },
-    "note": "Public staging projection fetched unauthenticated. Diff against the prior snapshot touches only hold settle/cancel operations, ReceiveStatus/PaymentStatus accepted, and Bolt11HoldReadPayment receipts."
+    "operation_count": 52
   },
   "owner_guidance": {
     "recorded_on": "2026-09-08",

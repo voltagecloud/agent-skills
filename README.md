@@ -30,7 +30,7 @@ npx skills add . --list
 npx skills add . --skill voltage-api
 ```
 
-The [Voltage CLI](https://github.com/voltagecloud/voltage-cli) is optional and
+The [Voltage CLI v0.3.0](https://github.com/voltagecloud/voltage-cli/releases/tag/v0.3.0) is optional and
 publicly installable. See the [CLI guide](skills/voltage-api/references/cli.md)
 for installation, login, profiles, and examples. No CLI or MCP server is required
 to use the API guidance. The optional helpers
