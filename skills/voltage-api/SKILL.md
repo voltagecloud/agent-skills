@@ -15,6 +15,10 @@ UI labels when needed to locate something.
   [CLI guide](references/cli.md) for installation, authentication, commands, and
   output handling. If absent, offer installation when useful; direct API requests
   remain supported. Honor an explicit interface choice.
+- Use [v0.3.0](https://github.com/voltagecloud/voltage-cli/releases/tag/v0.3.0)
+  for hold invoices. Check the installed version before using hold commands.
+  For a CLI payment preview, set `VOLTAGE_EXECUTE=0` and omit `--execute`.
+  Exit 6 means the CLI described the change without submitting it.
 - For application integrations, use the API contract and server-side examples;
   do not replace API integration code with CLI subprocess calls.
 - CLI questions use the official release documentation and installed command help.
@@ -25,10 +29,10 @@ UI labels when needed to locate something.
 
 1. Use the bundled [OpenAPI contract](references/openapi.json), including its
    embedded guides, as the authority. Its provenance is in
-   [sources.json](references/sources.json). This snapshot comes from staging.
-   Check availability against the target deployment. The production contract on
-   2026-12-18 did not include hold invoices or their settle and cancel routes.
-2. Use [Voltage docs](https://docs.voltageapi.com/) for product/setup context only
+   [sources.json](references/sources.json). The production snapshot from 2026-12-22 includes
+   hold creation, acceptance, settlement and cancellation. Verify wallet
+   eligibility and issuer permissions on the target deployment.
+2. Use [Voltage docs](https://docs.voltage.cloud/) for product/setup context only
    where consistent with the contract. Consult
    [known discrepancies](references/known-discrepancies.md) before adapting examples.
 3. Do not use older Voltage APIs, third-party snippets, or model memory to invent

@@ -8,14 +8,15 @@ does not initiate a Voltage swap. [Voltage Swaps](specialized-flows.md) uses
 Use the Payments API from your server. Hosted Checkout does
 not support hold creation. Never route this flow through the widget or send a
 preimage to browser code. See `PaymentRequest`, `Bolt11HoldReadPayment`,
-`SettlePaymentRequest` and `CancelPaymentRequest` in [OpenAPI](openapi.json).
+`SettlePaymentRequest` and the bodyless `cancel_payment` operation in [OpenAPI](openapi.json).
 
 ## Verify availability and scope
 
-The staging contract (retrieved 2026-12-22, see [sources](sources.json)) includes
-these operations. The production contract did not advertise them on 2026-12-18. Verify the target service,
-environment, network, wallet and permissions before submitting. The bundled
-curl helper and example client target production. Do not send staging requests
+The [production contract](sources.json) includes hold invoices as of
+2026-12-22. Verify the target service, environment, network, wallet and
+permissions before submitting. For customer-managed nodes, check the
+[issuer permissions](https://docs.voltage.cloud/hold-invoices) before accepting payments.
+The bundled curl helper and example client target production. Do not send staging requests
 to them. A CLI profile selects scope and credentials. Also select the intended
 API host using the installed CLI's instructions.
 
@@ -87,10 +88,11 @@ store them securely and hash the raw bytes. Never ask for a preimage in chat.
 Submit `create_payment` to
 `POST /v1/organizations/{organization_id}/environments/{environment_id}/payments`.
 Replace all IDs and the example hash. This requests 100 sats for two hours.
-On staging, `expiration` defaults to 600 seconds (minimum 1, maximum 7,200
+`expiration` defaults to 600 seconds (minimum 1, maximum 7,200
 whole seconds from issuance). Acceptance never resets the clock. Leave a
 settlement margin before `data.expires_at` or any earlier quote or HTLC
-safety deadline. Even two hours cannot guarantee a Bitcoin confirmation.
+safety deadline. For a first settlement with CLI v0.3.0, leave more than 60
+seconds before signed expiry. Even two hours cannot guarantee a Bitcoin confirmation.
 
 ```json
 {
@@ -163,10 +165,11 @@ operation ID, `operation: settle`, hash, key ID, signed invoice expiry
 
 ## CLI
 
-Hold commands are on `voltagecloud/voltage-cli` master
-([payments guide](https://github.com/voltagecloud/voltage-cli/blob/master/docs/guides/payments.md))
-but not in release v0.2.0. Check `voltage payments settle --help` first; see
-[CLI support](cli.md). A staging profile alone does not switch API hosts: check
+Use [Voltage CLI v0.3.0](https://github.com/voltagecloud/voltage-cli/releases/tag/v0.3.0)
+or later on Linux, macOS or WSL. Check `voltage payments settle --help` for
+`--preimage-file`. See [installation](cli.md#discover-and-install) and the
+[CLI walkthrough](https://docs.voltage.cloud/hold-receives-cli).
+A staging profile alone does not switch API hosts: check
 the endpoint, network and account (`voltage context`, `voltage auth status`)
 before any write. Changes preview only with `VOLTAGE_EXECUTE=0` set and `--execute` omitted. **Executable
 examples below carry `--execute`: run one only when the user has authorized that
