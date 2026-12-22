@@ -32,15 +32,16 @@ export function paymentHash(preimage: Buffer): string {
   return createHash('sha256').update(preimage).digest('hex');
 }
 
-/** Supply an authenticated get_payment result, the original scope and a persisted operation UUID.
+/** Supply an authenticated get_payment result with status `accepted` (funds held), the original
+ * scope and a persisted settlement UUID. Returns the exact settle_payment body {id, payload}.
  * The caller owns the preimage and should clear its working copy after use.
  */
 export function sealHold(
   scope: { organization_id: string; environment_id: string; wallet_id: string; payment_id: string },
   payment: Hold, operationId: string, preimage: Buffer,
-): { operation_id: string; payload: string } {
+): { id: string; payload: string } {
   const payment_hash = paymentHash(preimage);
-  if (payment.type !== 'bolt11hold' || payment.direction !== 'receive' || payment.status !== 'receiving'
+  if (payment.type !== 'bolt11hold' || payment.direction !== 'receive' || payment.status !== 'accepted'
       || uuid(payment.id) !== uuid(scope.payment_id) || uuid(payment.wallet_id) !== uuid(scope.wallet_id)
       || payment_hash !== payment.data.payment_hash.toLowerCase()) {
     throw new Error('Check the hold invoice, scope, state and hash');
@@ -91,7 +92,8 @@ export function sealHold(
     cipher.setAAD(Buffer.from(header, 'ascii'));
     const encrypted = Buffer.concat([cipher.update(plaintext), cipher.final()]);
     const parts = [wrapped, iv, encrypted, cipher.getAuthTag()].map(b => b.toString('base64url'));
-    return { operation_id, payload: [header, ...parts].join('.') };
+    // The outer id and the encrypted operation_id are the same UUID.
+    return { id: operation_id, payload: [header, ...parts].join('.') };
   } finally {
     cek.fill(0);
     plaintext.fill(0);

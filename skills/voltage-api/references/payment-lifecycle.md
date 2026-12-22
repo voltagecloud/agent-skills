@@ -5,7 +5,9 @@ Authority: OpenAPI tag `Payments`, operations `create_payment`, `get_payment`,
 Use the inspector for exact payloads and complete response/error definitions.
 
 For conditional Lightning receives, follow [Hold invoices](hold-invoices.md).
-The ordinary invoice example below settles automatically.
+The ordinary invoice example below settles automatically. A hold adds the
+nonterminal receive status `accepted` (funds held, zero credit) between
+`receiving` and `completed`; it ends `failed` or `expired` if canceled or late.
 
 ## Receive a Lightning invoice
 
@@ -40,7 +42,8 @@ python3 <skill-dir>/scripts/request.py get_payment --param "payment_id=$PAYMENT_
 5. Wait for `receiving` and the generated `data.payment_request` before sharing a
    Lightning invoice. For other rails inspect `data` and the top-level `bip21_uri`
    according to the response schema. A fast completion can precede your first read.
-6. Continue tracking until `completed`, `failed`, or `expired`. Creating or sharing
+6. Continue tracking until `completed`, `failed`, or `expired`. Never treat
+   `accepted` (hold invoices only) as terminal or as credit. Creating or sharing
    an invoice is not evidence of payment. Use verified webhooks plus reconciliation
    for a deployed integration.
 

@@ -78,18 +78,29 @@ class RequestTests(unittest.TestCase):
                 with self.assertRaises(ValueError): request.prepare(request.load(), op, config, params, query)
         with self.assertRaises(ValueError): request.prepare(request.load(), 'create_payment', CONFIG)
 
-    def test_hold_actions_are_scoped_and_reject_plaintext(self):
+    def test_hold_settle_requires_id_and_payload_and_cancel_is_bodyless(self):
         pay = [('payment_id', WALLET)]
-        for action, extra in [('settle', {'payload': 'aA.Yg.Yw.ZA.ZQ'}), ('cancel', {})]:
-            op = action + '_payment'
-            body = {'operation_id': ORG, **extra}
-            method, url, _ = request.prepare(request.load(), op, CONFIG, pay, body=body)
-            self.assertEqual(method, 'POST')
-            self.assertTrue(url.endswith(f'/payments/{WALLET}/{action}'))
-            for patch in [{'operation_id': 'bad'}, {'operation_id': '0' * 32},
-                          {'payload': 'ab' * 32}, {'preimage': 'private'}]:
-                with self.assertRaises(ValueError):
-                    request.prepare(request.load(), op, CONFIG, pay, body={**body, **patch})
+        body = {'id': ORG, 'payload': 'aA.Yg.Yw.ZA.ZQ'}
+        method, url, _ = request.prepare(request.load(), 'settle_payment', CONFIG, pay, body=body)
+        self.assertEqual(method, 'POST')
+        self.assertTrue(url.endswith(f'/payments/{WALLET}/settle'))
+        for patch_ in [{'id': 'bad'}, {'id': '0' * 32}, {'id': '00000000-0000-0000-0000-000000000000'},
+                       {'payload': 'ab' * 32}, {'payload': None}, {'preimage': 'private'}]:
+            with self.assertRaises(ValueError):
+                request.prepare(request.load(), 'settle_payment', CONFIG, pay, body={**body, **patch_})
+        # The former operation_id shape, a missing payload and an omitted body are rejected.
+        for stale in ({'operation_id': ORG, 'payload': body['payload']}, {'id': ORG},
+                      {'id': ORG, 'operation_id': ORG, 'payload': body['payload']}):
+            with self.assertRaises(ValueError):
+                request.prepare(request.load(), 'settle_payment', CONFIG, pay, body=stale)
+        with self.assertRaises(ValueError):
+            request.prepare(request.load(), 'settle_payment', CONFIG, pay)
+        method, url, _ = request.prepare(request.load(), 'cancel_payment', CONFIG, pay)
+        self.assertEqual(method, 'POST')
+        self.assertTrue(url.endswith(f'/payments/{WALLET}/cancel'))
+        for stale in ({}, {'operation_id': ORG}, {'id': ORG}):
+            with self.assertRaises(ValueError):
+                request.prepare(request.load(), 'cancel_payment', CONFIG, pay, body=stale)
         self.assertEqual(request.redact({'payload': 'secret'}, KEY), {'payload': '[REDACTED]'})
 
     def test_hold_creation_requires_hash_and_fixed_amount(self):
@@ -195,6 +206,36 @@ class CurlTransportTests(unittest.TestCase):
                 result = request.curl_request('POST', 'https://voltageapi.com/v1/test', KEY, {'memo': 'quote " and newline\n'}, 2)
             self.assertEqual(result, {'http_status': 202, 'body': None, 'non_json_body': False})
             self.assertEqual(captured, [('/payments', KEY, {'memo': 'quote " and newline\n'})])
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join()
+
+    def test_bodyless_cancel_sends_no_body_or_content_type(self):
+        captured = []
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args): pass
+            def do_POST(self):
+                captured.append((self.path, self.headers.get('Content-Type'), self.headers.get('Content-Length'),
+                                 self.rfile.read(int(self.headers.get('Content-Length') or 0))))
+                self.send_response(202)
+                self.end_headers()
+        server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        real_run = subprocess.run
+        def local_run(command, **kwargs):
+            command = list(command)
+            command[command.index('--proto') + 1] = '=http'
+            command[command.index('--url') + 1] = f'http://127.0.0.1:{server.server_port}/cancel'
+            return real_run(command, **kwargs)
+        try:
+            with patch.object(request.subprocess, 'run', side_effect=local_run):
+                result = request.curl_request('POST', 'https://voltageapi.com/v1/test', KEY, None, 2)
+            self.assertEqual(result['http_status'], 202)
+            self.assertEqual(len(captured), 1)
+            path, content_type, _, data = captured[0]
+            self.assertEqual((path, content_type, data), ('/cancel', None, b''))
         finally:
             server.shutdown()
             server.server_close()

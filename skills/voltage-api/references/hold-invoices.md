@@ -12,8 +12,8 @@ preimage to browser code. See `PaymentRequest`, `Bolt11HoldReadPayment`,
 
 ## Verify availability and scope
 
-The staging contract on 2026-12-18 includes these operations. The production
-contract did not advertise them on that date. Verify the target service,
+The staging contract (retrieved 2026-12-22, see [sources](sources.json)) includes
+these operations. The production contract did not advertise them on 2026-12-18. Verify the target service,
 environment, network, wallet and permissions before submitting. The bundled
 curl helper and example client target production. Do not send staging requests
 to them. A CLI profile selects scope and credentials. Also select the intended
@@ -47,6 +47,31 @@ Omission preserves it. Never replay a full GET response as the PATCH body.
 After HTTP 202, poll the read with bounded backoff to confirm. Lowering the
 limit leaves existing holds in place. Read and Write permissions apply to
 reads and changes respectively.
+
+## Decision flow
+
+Use this same flow with the API or the [CLI](cli.md). Public docs:
+[Lightning hold invoices](https://docs.voltage.cloud/hold-invoices).
+
+1. **Create** with the hash only (below). Check stock or any other business
+   condition while the payer's Lightning payment is still pending.
+2. **Share** `data.payment_request` once `get_payment` returns it with status
+   `receiving` and the terms match your records.
+3. **Detect.** A verified webhook with `type=receive` and `detail.event=detected`
+   is only a prompt. Make an authenticated `GET …/payments/{payment_id}` with
+   bounded polling until `status` is `accepted` (funds held, zero credit). There
+   is no `accepted` webhook and no ordering guarantee between events. Check the
+   returned status **and** `data.expires_at`: a wait can also end on `completed`,
+   `failed` or `expired`. Never settle one of those.
+4. **Decide once**, after acceptance and your own verified condition. An event
+   or an `accepted` status is not a right to settle.
+   - Settle: `POST …/payments/{payment_id}/settle` with `{id, payload}`
+     (a fresh UUID and the compact JWE).
+   - Cancel: `POST …/payments/{payment_id}/cancel` with no body.
+5. **Confirm.** HTTP 202 only queues the command. Only `completed`, from a
+   `receive` webhook or a read, confirms settlement and credit. Confirm a
+   cancellation separately by reading the payment: it ends `failed` with zero
+   credit, so check its details to tell cancellation from another failure.
 
 ## Create and read
 
@@ -88,30 +113,40 @@ and `data.expires_at` before sharing `data.payment_request`. Retain
 `data.settlement_key` from the authenticated response. Never substitute a
 key supplied by a swap counterparty.
 
-**Invoice readiness does not prove that an HTLC is locked.** The public
-status list has no distinct held state. Do not release the other leg of a
-swap based on `receiving`, a generated invoice or HTTP 202. Require the
-provider's verified swap condition and sufficient time before expiry.
+**Invoice readiness does not prove that an HTLC is locked.** `receiving` means
+the invoice exists and is waiting for the payer. `accepted` is the nonterminal
+state in which the payer's funds are held and the wallet has no credit
+(`data.receipts` is empty). Do not release the other leg of a swap based on
+`receiving`, a generated invoice, a `detected` event or HTTP 202. Require
+`accepted`, the provider's verified swap condition and sufficient time before
+expiry. A regular `bolt11` receive can skip `accepted`. Older deployments that
+only report `receiving` cannot confirm acceptance.
 
 ## Resolve once
 
-Persist a fresh non-nil operation UUID for the authorized action. Use the
-same organization, environment, wallet and payment as creation.
+Persist a fresh non-nil settlement UUID for an authorized settle. Use the same
+organization, environment, wallet and payment as creation. Choose one action.
 
-- To settle when the agreed condition is met, verify the 32-byte preimage against the
-  hash. Use [sealHold](../assets/hold-settlement.ts) server-side with the original
-  scope, authenticated payment, operation UUID and private preimage buffer.
-  Send its `{operation_id, payload}` result to `settle_payment` at
-  `POST …/payments/{payment_id}/settle`. The payload is encrypted. Keep it
-  and the preimage out of logs, command arguments and source control.
-- To cancel, send only `{"operation_id":"<non-nil UUID>"}` to `cancel_payment`
-  at `POST …/payments/{payment_id}/cancel`. No preimage is needed.
+- To settle when the agreed condition is met, read the payment and require
+  `accepted`. Verify the 32-byte preimage against the hash. Use
+  [sealHold](../assets/hold-settlement.ts) server-side with the original scope,
+  the authenticated `accepted` payment, the settlement UUID and the private
+  preimage buffer. It returns `{id, payload}`. Send that to `settle_payment` at
+  `POST …/payments/{payment_id}/settle`. The outer `id` and the encrypted
+  `operation_id` are the same UUID. The payload is encrypted. Keep it and the
+  preimage out of logs, command arguments and source control.
+- To cancel, send `POST …/payments/{payment_id}/cancel` to `cancel_payment` with
+  no body and no `Content-Type`. No preimage and no operation UUID. The
+  `request.py` helper rejects any cancel body.
 
-Each operation returns 202 on acceptance. Read the payment again for a
-terminal state. Only `completed` confirms settlement. Investigate `failed`
-and `expired` using the payment details. On timeout, retain the operation
-ID and reconcile the payment. Never blindly repeat a write or submit the
-opposite action to resolve an uncertain outcome.
+Each command returns 202 on acceptance. Read the payment again until it is
+terminal. Only `completed` confirms settlement and credit (the receipt is in
+`data.receipts`). A canceled hold appears as `failed`; investigate `failed` and
+`expired` using the payment details. On timeout, read the payment first. To retry
+settlement while it is still `accepted`, resend the exact retained `{id, payload}`
+body: encrypting again can change the ciphertext and conflict. To retry a
+cancellation, repeat the bodyless POST. Never submit the opposite action to
+resolve an uncertain outcome.
 
 The helper uses the issued RSA-3072 SPKI key and compact JWE v1. Its
 protected header binds `kid`, `ver: 1` and
@@ -125,20 +160,52 @@ operation ID, `operation: settle`, hash, key ID, signed invoice expiry
 
 ## CLI
 
-Check [CLI support](cli.md) before using these commands. These examples
-preview changes with `VOLTAGE_EXECUTE` unset. Use a trusted API base URL
-matching the deployment and credentials. Only add `--execute` to an
-authorized write. Choose one resolution.
+Hold commands are on `voltagecloud/voltage-cli` master
+([payments guide](https://github.com/voltagecloud/voltage-cli/blob/master/docs/guides/payments.md))
+but not in release v0.2.0. Check `voltage payments settle --help` first; see
+[CLI support](cli.md). A staging profile alone does not switch API hosts: check
+the endpoint, network and account (`voltage context`, `voltage auth status`)
+before any write. Changes preview only with `VOLTAGE_EXECUTE=0` set and `--execute` omitted. **Executable
+examples below carry `--execute`: run one only when the user has authorized that
+exact write.** Replace uppercase placeholders.
+
+Preview mode: `VOLTAGE_EXECUTE=1` (or `true`) makes a command write even without
+`--execute`. To preview, run with `VOLTAGE_EXECUTE=0` set explicitly **and**
+`--execute` omitted, for example `VOLTAGE_EXECUTE=0 voltage payments cancel PAYMENT_ID`.
 
 ```sh
-voltage payments receive --org ORG_ID --env ENV_ID --wallet WALLET_ID \
-  --id PAYMENT_ID --currency btc --kind bolt11hold --payment-hash PAYMENT_HASH \
-  --amount 100 --unit sats --expiration 600 --wait ready
-voltage payments get PAYMENT_ID --org ORG_ID --env ENV_ID --json
-voltage payments settle PAYMENT_ID --org ORG_ID --env ENV_ID --data @settle.json
-voltage payments cancel PAYMENT_ID --org ORG_ID --env ENV_ID --data @cancel.json
+# Executable (new private file, offline, prints only the hash)
+voltage payments generate-preimage --output-file hold.preimage --execute
+# Executable: create the invoice from the file's hash
+voltage payments receive --wallet WALLET_ID --currency btc --kind bolt11hold \
+  --preimage-file hold.preimage --amount 1000 --unit sats --wait ready --execute
+# Read-only: wait until funds are held
+voltage payments get PAYMENT_ID --wait accepted
 ```
 
-The CLI expects an already encrypted settlement request. Use `--data -` for
-a private pipe. A settlement operation is separate from the payment create
-journal. Persist its ID in your own records.
+Check the wait result before choosing: the returned `status` must be `accepted`
+and `data.expires_at` still in the future. The wait also ends on `completed`,
+`failed` or `expired`; then do not settle or cancel. Choose exactly ONE of the
+two blocks below and never run both.
+
+Settle (executable, authorized only). No `--data`: the CLI builds `{id, payload}`.
+
+```sh
+voltage payments settle PAYMENT_ID --preimage-file hold.preimage --execute
+voltage payments get PAYMENT_ID --wait completed
+```
+
+Cancel instead (executable, authorized only). No request body.
+
+```sh
+voltage payments cancel PAYMENT_ID --execute
+voltage payments get PAYMENT_ID
+```
+
+Use one private file per invoice. The CLI hashes the decoded 32 bytes (not the
+hex text) locally and never prints the preimage; do not `cat` it or pass its
+contents as an argument. With `--payment-hash`, supply a hash your own service
+computed. The CLI keeps the exact settlement request under its private
+configuration directory and resends the identical body if you run `settle`
+again while the payment is still `accepted`. Persist the payment UUID with your
+own records.

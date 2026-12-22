@@ -47,7 +47,7 @@ UI labels when needed to locate something.
 | Obtain IDs, configure credentials, execute curl, or switch environment | [Configuration and execution](references/configuration.md) |
 | Find any endpoint, auth requirement, payload, filter, or response | [API index](references/api-index.md), then inspect the exact operation |
 | Send, receive, poll, handle errors, inspect balances | [Payment lifecycle](references/payment-lifecycle.md) |
-| Create, settle or cancel a Lightning hold invoice | [Hold invoices](references/hold-invoices.md) |
+| Create, wait for, settle or cancel a Lightning hold invoice (also its CLI commands and webhook prompt) | [Hold invoices](references/hold-invoices.md) |
 | USD conversion, processing fees, treasury, swap-backed sends | [Specialized flows](references/specialized-flows.md) |
 | Verify callbacks, manage deliveries, reconcile payments | [Webhooks](references/webhooks.md) |
 | Integrate hosted checkout or browser session/stream APIs | [Checkout](references/checkout.md) |
@@ -86,11 +86,17 @@ upstream relative links; those are not local skill files.
 - Direct requests are supported through the [curl helper](scripts/request.py).
   Read configuration guidance first. It performs one request with no automatic retry,
   and supports the environment-API-key operations, not checkout browser transport.
-- Use the server-side Payments API for hold invoices. Checkout excludes them.
+- Use the server-side Payments API for hold invoices; read the
+  [hold guide](references/hold-invoices.md) before acting. Checkout excludes them.
   Hold receives have no `flow_preference` and do not initiate Voltage swaps.
-  Create with the hash only. Keep the preimage private. Settle
-  or cancel only when that action is authorized. A ready invoice alone does
-  not establish that funds are locked.
+  Create with the hash only. Keep the preimage private. Flow: share
+  `data.payment_request` when ready; a `receive`/`detected` webhook only prompts
+  an authenticated `get_payment` with bounded polling until `accepted` (funds
+  held, zero credit; the wait can also end on a terminal status or expiry);
+  then ONE authorized action: `settle_payment` with `{id, payload}` or
+  `cancel_payment` with no body. 202 only queues. Only `completed` confirms
+  credit. A ready (`receiving`) invoice or an event does not establish locked
+  funds or a right to settle.
 - A balance check authorizes reads; an invoice request authorizes that receive;
   a send requires an authorized destination, amount, wallet, and understood fees.
   Resolve consequential ambiguity before execution. Do not require repeat approval
@@ -109,4 +115,4 @@ operation and response schemas when extending them.
 Report the HTTP outcome separately from the business outcome, include relevant
 non-secret resource IDs, and state whether a payment completed, failed, is still
 pending, or has an uncertain submission outcome. Never label an invoice as paid
-because it was generated or a webhook delivery succeeded.
+because it was generated, held (`accepted`) or a webhook delivery succeeded.

@@ -165,9 +165,10 @@ test('hold settlement binds the issued key, invoice, scope and operation inside 
     public_key: publicKey.export({ format: 'der', type: 'spki' }).toString('base64'),
   };
   const data = { payment_hash: paymentHash(preimage), settlement_key: key, expires_at: new Date(Date.now() + 600000).toISOString() };
-  const hold = { ...payment('receiving', 'receive', data), type: 'bolt11hold', wallet_id: wallet };
+  const hold = { ...payment('accepted', 'receive', data), type: 'bolt11hold', wallet_id: wallet };
   const result = sealHold(scope, hold, operation, preimage);
-  assert.equal(result.operation_id, operation);
+  assert.deepEqual(Object.keys(result).sort(), ['id', 'payload']);
+  assert.equal(result.id, operation);
   assert.equal(JSON.stringify(result).includes(preimage.toString('hex')), false);
   const [header, ...parts] = result.payload.split('.');
   assert.deepEqual(JSON.parse(Buffer.from(header, 'base64url')), {
@@ -180,16 +181,74 @@ test('hold settlement binds the issued key, invoice, scope and operation inside 
   decipher.setAuthTag(tag);
   const decoded = JSON.parse(Buffer.concat([decipher.update(ciphertext), decipher.final()]));
   assert.deepEqual(decoded, {
-    ...scope, key_id: key.key_id, operation_id: operation, operation: 'settle', payment_hash: data.payment_hash,
+    ...scope, key_id: key.key_id, operation_id: result.id, operation: 'settle', payment_hash: data.payment_hash,
     operation_expires_at: Math.floor(Date.parse(data.expires_at) / 1000), preimage: preimage.toString('hex'),
   });
   assert.throws(() => sealHold(scope, hold, operation, randomBytes(32)), /hash/);
   assert.throws(() => sealHold(scope, hold, 'invalid', preimage), /UUID/);
   assert.throws(() => sealHold(scope, { ...hold, id: randomUUID() }, operation, preimage), /scope/);
-  assert.throws(() => sealHold(scope, { ...hold, status: 'completed' }, operation, preimage), /state/);
+  for (const status of ['generating', 'receiving', 'completed', 'failed', 'expired']) {
+    assert.throws(() => sealHold(scope, { ...hold, status }, operation, preimage), /state/);
+  }
   assert.throws(() => paymentHash(Buffer.alloc(31)), /32-byte/);
   for (const patch of [{ expires_at: '2000-01-01T00:00:00Z' }, { expires_at: null }, { settlement_key: null },
                        { settlement_key: { ...key, envelope_version: 2 } }]) {
     assert.throws(() => sealHold(scope, { ...hold, data: { ...data, ...patch } }, operation, preimage));
   }
+});
+
+test('accepted is nonterminal for completion waits and stops only an accepted wait', async () => {
+  let setup = sequence([json(payment('receiving', 'receive', { payment_request: 'synthetic-invoice' })),
+                        json(payment('accepted')), json(payment('completed'))]);
+  const done = await setup.client.waitPayment(id, fast);
+  assert.equal(done.outcome, 'completed');
+  assert.equal(setup.calls.length, 3);
+  setup = sequence([json(payment('receiving')), json(payment('accepted'))]);
+  assert.equal((await setup.client.waitPayment(id, { ...fast, goal: 'accepted' })).outcome, 'accepted');
+  // An accepted wait also ends on a terminal state, which is not acceptance.
+  for (const status of ['expired', 'failed', 'completed']) {
+    setup = sequence([json(payment('receiving')), json(payment(status))]);
+    assert.equal((await setup.client.waitPayment(id, { ...fast, goal: 'accepted' })).outcome, status);
+  }
+  // An accepted payment with no further change stays pending for a completion wait.
+  setup = sequence(Array.from({ length: 200 }, () => json(payment('accepted'))));
+  assert.equal((await setup.client.waitPayment(id, { ...fast, timeoutMs: 30 })).outcome, 'pending');
+  // A send cannot be accepted.
+  setup = sequence([json(payment('sending', 'send'))]);
+  await assert.rejects(setup.client.waitPayment(id, { ...fast, goal: 'accepted' }), /receives/);
+});
+
+test('offline hold flow: webhook prompts a read, accepted gates a single settle body, completion confirms credit', async () => {
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 3072 });
+  const preimage = randomBytes(32);
+  const key = {
+    key_id: randomUUID(), purpose: 'decryption', key_spec: 'rsa_3072_spki',
+    envelope_format: 'jwe_compact_v1', envelope_version: 1,
+    public_key: publicKey.export({ format: 'der', type: 'spki' }).toString('base64'),
+  };
+  const data = { payment_hash: paymentHash(preimage), payment_request: 'synthetic-invoice', settlement_key: key,
+                 expires_at: new Date(Date.now() + 600000).toISOString() };
+  const hold = status => ({ ...payment(status, 'receive', data), type: 'bolt11hold', wallet_id: wallet });
+  const scope = { organization_id: config.organizationId, environment_id: config.environmentId, wallet_id: wallet, payment_id: id };
+  const { client, calls } = sequence([
+    new Response(null, { status: 202 }), json(hold('generating')), json(hold('receiving')),
+    // The verified receive/detected webhook only prompts this authenticated read.
+    json(hold('receiving')), json(hold('accepted')),
+    json(hold('accepted')), json(hold('completed')),
+  ]);
+  await client.createPayment({ id, wallet_id: wallet, payment_kind: 'bolt11hold', payment_hash: data.payment_hash,
+                               amount: { currency: 'btc', amount: 1000000 } });
+  assert.equal((await client.waitPayment(id, { ...fast, goal: 'generated' })).outcome, 'generated');
+  const accepted = await client.waitPayment(id, { ...fast, goal: 'accepted' });
+  assert.equal(accepted.outcome, 'accepted');
+  const body = sealHold(scope, accepted.payment, randomUUID(), preimage);
+  assert.deepEqual(Object.keys(body).sort(), ['id', 'payload']);
+  const [header, ...parts] = body.payload.split('.');
+  const [wrapped, iv, ciphertext, tag] = parts.map(p => Buffer.from(p, 'base64url'));
+  const decipher = createDecipheriv('aes-256-gcm', privateDecrypt({ key: privateKey, padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' }, wrapped), iv);
+  decipher.setAAD(Buffer.from(header, 'ascii'));
+  decipher.setAuthTag(tag);
+  assert.equal(JSON.parse(Buffer.concat([decipher.update(ciphertext), decipher.final()])).operation_id, body.id);
+  assert.equal((await client.waitPayment(id, fast)).outcome, 'completed');
+  assert.equal(calls.filter(c => c.method === 'POST').length, 1);
 });
