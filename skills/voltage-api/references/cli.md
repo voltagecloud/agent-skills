@@ -9,11 +9,41 @@ when available; retain the API contract for application code and exact payloads.
 
 ## Hold invoice support
 
-Check `voltage payments receive --help` for `bolt11hold` and `--payment-hash`
-and check `voltage payments settle --help` and `voltage payments cancel --help`.
-These commands are newer than the release documented above. Follow the
-[hold invoice guide](hold-invoices.md) for availability, handling preimages,
-request bodies and execution. Older binaries cannot submit these operations.
+Hold commands (`payments generate-preimage`, `receive --kind bolt11hold`,
+`settle`, `cancel`, `hold-settings`) are merged on `voltagecloud/voltage-cli`
+master ([payments guide](https://github.com/voltagecloud/voltage-cli/blob/master/docs/guides/payments.md),
+checked at commit `ae5527e`) but are **not in release v0.2.0**. Confirm with
+`voltage payments settle --help`; older binaries cannot submit these operations.
+Use the [hold invoice guide](hold-invoices.md) for availability and the full flow.
+
+Short flow, same as the API guide: create and share `data.payment_request` while
+the merchant checks stock; a `receive`/`detected` webhook only prompts an
+authenticated read; `get PAYMENT_ID --wait accepted` (funds held, zero credit;
+the wait also ends on `completed`, `failed` or `expired`, so check the returned
+status and expiry); then choose ONE of `settle` or `cancel`; HTTP 202 only queues,
+and only `completed` confirms credit. A staging profile alone does not switch API
+hosts; check `voltage context` first. Writes preview until `--execute`. Run an
+`--execute` example only with the user's authorization.
+
+```sh
+# Executable (new private file, offline, prints only the hash)
+voltage payments generate-preimage --output-file hold.preimage --execute
+# Executable: create the invoice from the file's hash
+voltage payments receive --wallet WALLET_ID --currency btc --kind bolt11hold \
+  --preimage-file hold.preimage --amount 1000 --unit sats --wait ready --execute
+# Read-only
+voltage payments get PAYMENT_ID --wait accepted
+# Executable, choice 1. No --data: the CLI builds {id, payload}
+voltage payments settle PAYMENT_ID --preimage-file hold.preimage --execute
+# Read-only
+voltage payments get PAYMENT_ID --wait completed
+# Executable, choice 2 (instead of settle): no request body
+voltage payments cancel PAYMENT_ID --execute
+```
+
+One private file per invoice; never display or pass the preimage as an argument.
+`settle` refuses a hold that is not `accepted` and resends the identical retained
+request when repeated.
 
 For builds with `voltage payments hold-settings --help`, use `get` or `set`
 with the resource UUID and `--scope wallet` or `--scope line_of_credit`.
@@ -163,7 +193,8 @@ JSON uses `http_status`, `data`, and optional `resource_id`/`outcome`, for examp
 ```
 
 This differs from the direct helper's `body` envelope. `accepted` and exit 0 do not
-mean paid. `--wait ready` waits for an invoice/address; `--wait completed` waits
+mean paid. `--wait ready` waits for an invoice/address; `--wait accepted` waits
+for a held hold invoice (nonterminal, zero credit); `--wait completed` waits
 for settlement. Report the observed business state and retain the payment ID.
 
 Friendly payment commands generate a UUIDv4 unless supplied with `--id`. Raw

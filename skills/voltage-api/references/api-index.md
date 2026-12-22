@@ -46,7 +46,7 @@ operation IDs retain upstream terminology.
 | `get_payments` | `GET /organizations/{organization_id}/environments/{environment_id}/payments` | api_key OR bearer_token | 200, 400, 401, 403, 500, 503 |
 | `create_payment` | `POST /organizations/{organization_id}/environments/{environment_id}/payments` | api_key OR bearer_token | 202, 400, 401, 403, 409, 413, 415, 422, 500 |
 | `settle_payment` | `POST /organizations/{organization_id}/environments/{environment_id}/payments/{payment_id}/settle` | api_key OR bearer_token | 202, 400, 401, 403, 404, 413, 415, 422, 500, 503 |
-| `cancel_payment` | `POST /organizations/{organization_id}/environments/{environment_id}/payments/{payment_id}/cancel` | api_key OR bearer_token | 202, 400, 401, 403, 404, 413, 415, 422, 500, 503 |
+| `cancel_payment` | `POST /organizations/{organization_id}/environments/{environment_id}/payments/{payment_id}/cancel` | api_key OR bearer_token | 202, 400, 401, 403, 404, 500, 503 |
 | `create_treasury_movement` | `POST /organizations/{organization_id}/environments/{environment_id}/treasury_movements` | api_key OR bearer_token | 202, 400, 401, 403, 404, 409, 413, 415, 422, 500 |
 | `check_payment` | `POST /organizations/{organization_id}/environments/{environment_id}/payments/check` | api_key OR bearer_token | 202, 400, 401, 403, 409, 413, 415, 422, 500 |
 | `get_payment_summary` | `GET /organizations/{organization_id}/environments/{environment_id}/payments/summary` | api_key OR bearer_token | 200, 400, 401, 403, 500, 503 |

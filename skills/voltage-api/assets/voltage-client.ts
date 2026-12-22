@@ -8,9 +8,9 @@ type Payment = JsonObject & {
   status: string;
   data: JsonObject;
 };
-type PollGoal = 'generated' | 'completed' | 'checked';
+type PollGoal = 'generated' | 'accepted' | 'completed' | 'checked';
 type PollResult = {
-  outcome: 'generated' | 'completed' | 'approved' | 'failed' | 'expired' | 'pending';
+  outcome: 'generated' | 'accepted' | 'completed' | 'approved' | 'failed' | 'expired' | 'pending';
   paymentId: string;
   payment?: Payment;
 };
@@ -132,16 +132,19 @@ export class VoltageClient {
       try {
         payment = await this.getPayment(id, Math.min(30_000, deadline - performance.now()));
         const valid = payment.direction === 'receive'
-          ? ['generating', 'receiving', 'expired', 'failed', 'completed']
+          ? ['generating', 'receiving', 'accepted', 'expired', 'failed', 'completed']
           : payment.direction === 'send' ? ['sending', 'approved', 'failed', 'completed'] : [];
         if (!valid.includes(payment.status)) throw new Error('Unknown payment direction/status; inspect the current contract');
         if (goal === 'checked' && payment.direction !== 'send') throw new Error('A policy check must be a send');
-        if (goal === 'generated' && payment.direction !== 'receive') throw new Error('Request generation applies to receives');
+        if ((goal === 'generated' || goal === 'accepted') && payment.direction !== 'receive') throw new Error('Generation and acceptance apply to receives');
         if (['failed', 'expired', 'completed'].includes(payment.status)) {
           return { outcome: payment.status as 'failed' | 'expired' | 'completed', paymentId: id, payment };
         }
         if (goal === 'checked' && payment.status === 'approved') return { outcome: 'approved', paymentId: id, payment };
-        if (goal === 'generated' && payment.status === 'receiving' &&
+        // `accepted` means funds are held with zero credit. It is nonterminal: only the
+        // 'accepted' goal stops on it, and a 'completed' wait keeps polling.
+        if (goal === 'accepted' && payment.status === 'accepted') return { outcome: 'accepted', paymentId: id, payment };
+        if (goal === 'generated' && ['receiving', 'accepted'].includes(payment.status) &&
             (payment.data?.payment_request || payment.data?.address || payment.bip21_uri)) {
           return { outcome: 'generated', paymentId: id, payment };
         }

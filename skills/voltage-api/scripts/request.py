@@ -75,21 +75,17 @@ def check_hold(operation, body):
     if operation == 'set_hold_invoice_preference':
         if set(body) != {'enabled'} or type(body['enabled']) is not bool:
             raise ValueError('Provide only a boolean enabled preference')
-    if operation in ('settle_payment', 'cancel_payment'):
+    if operation == 'settle_payment':
         try:
-            identifier = UUID(str(body.get('operation_id')))
+            identifier = UUID(str(body.get('id')))
         except ValueError:
-            raise ValueError('Missing or invalid operation_id') from None
+            raise ValueError('Missing or invalid settlement id') from None
         if not identifier.int:
-            raise ValueError('Use a non-nil operation_id')
-        if operation == 'cancel_payment':
-            if set(body) != {'operation_id'}:
-                raise ValueError('Cancel accepts only operation_id')
-            return
+            raise ValueError('Use a non-nil settlement id')
         payload = body.get('payload')
-        if (set(body) != {'operation_id', 'payload'} or not isinstance(payload, str)
+        if (set(body) != {'id', 'payload'} or not isinstance(payload, str)
                 or len(payload) > 16384 or not re.fullmatch(r'[A-Za-z0-9_-]+(?:[.][A-Za-z0-9_-]+){4}', payload)):
-            raise ValueError('Hold settlement requires an encrypted compact JWE')
+            raise ValueError('Hold settlement requires only id and an encrypted compact JWE payload')
     if body.get('payment_kind') == 'bolt11hold':
         fields = {'id', 'wallet_id', 'payment_kind', 'payment_hash', 'amount', 'expiration', 'metadata', 'quote_id'}
         if operation != 'create_payment' or set(body) - fields:

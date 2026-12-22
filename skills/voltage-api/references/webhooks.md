@@ -77,7 +77,14 @@ For Bolt11, receive `completed` with payment `status: completed` is the
 success signal. `generated` / `receiving` only means the invoice is ready. Send
 event `succeeded` is different from receive event `succeeded`, which can indicate
 partial on-chain receipt. Do not invent a receive status `succeeded`; it is absent
-from `ReceiveStatus`.
+from `ReceiveStatus`. `ReceiveStatus` also has `accepted` (holds only).
+
+For a hold invoice, a verified `type=receive`, `detail.event=detected` callback
+is only a prompt to make an authenticated `get_payment` and poll to `accepted`.
+There is no `accepted` event and no ordering guarantee. Only a `completed`
+receive callback or read confirms credit; a webhook never grants a right to
+settle. See [Hold invoices](hold-invoices.md). Register `detected` (and
+`completed`, `failed`, `expired`) to receive these.
 
 Persist incoming work durably before acknowledging with 2xx, then process the
 business effect idempotently. Use the payment ID and a durable order/fulfillment
